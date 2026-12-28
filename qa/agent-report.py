@@ -4,6 +4,7 @@
 Uso: agent-report.py <saída do agente em JSON> <pasta do relatório>
 
 Se o agente não terminou, o relatório dos testes continua valendo e avisa que faltou a análise.
+Se está tudo certo, cria o arquivo `approved`, que o `approve.sh` procura.
 """
 import json
 import re
@@ -58,6 +59,16 @@ def analysis(result, images):
     return lines
 
 
+def is_approved(title, result):
+    """Testes verdes, análise completa e nenhum problema novo."""
+    if not title.startswith("## ✅"):
+        return False
+    if result["problems"]:
+        return all(problem["existed_before"] for problem in result["problems"])
+    # Uma verificação com problema que o agente não descreveu fica para uma pessoa olhar.
+    return all(check["result"] != "problema" for check in result["checks"])
+
+
 def main(agent_output, report):
     path = Path(report, "report.md")
     if not path.exists():
@@ -72,6 +83,8 @@ def main(agent_output, report):
         # O nome do arquivo vira endereço no comentário: só vale o que existe na pasta.
         images = {image.name for image in Path(report, "images").glob("*.jpg")}
         section = "\n".join(analysis(result, images))
+        if is_approved(body, result):
+            Path(report, "approved").touch()
         new = sum(not problem["existed_before"] for problem in result["problems"])
         if new and body.startswith("## ✅"):
             count = "1 problema" if new == 1 else f"{new} problemas"
