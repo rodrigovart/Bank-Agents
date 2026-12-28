@@ -52,7 +52,7 @@ body=$(mktemp)
   elif [ "${RESULT:-}" = cancelled ]; then
     printf '## ⚠️ QA: os testes de interface não rodaram\n\nO GitHub não encontrou uma máquina macOS livre ou a execução foi interrompida. Não é um defeito do PR.\n\n'
   else
-    printf '## ⚠️ QA: os testes de interface não rodaram\n\nA compilação ou a preparação falhou. O motivo está na execução.\n\n'
+    printf '## ⚠️ QA: os testes de interface não rodaram\n\nA compilação ou a preparação falhou, ou o GitHub não encontrou uma máquina macOS livre. O motivo está na execução.\n\n'
   fi
   echo "Commit ${COMMIT:0:7} · [ver a execução](https://github.com/$REPO/actions/runs/$run) · para rodar de novo, ponha a label \`qa\`."
 } > "$body"
