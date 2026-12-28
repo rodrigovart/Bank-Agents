@@ -48,5 +48,5 @@ fi
 
 gh api -X POST "repos/$REPO/pulls/$PR/reviews" --silent -f event=APPROVE -f commit_id="$COMMIT" \
   -f body="$marker
-✅ **QA aprovado.** Os testes de interface passaram, e a exploração não encontrou problema novo no commit ${COMMIT:0:7}. Os detalhes e as capturas estão no comentário do QA." ||
+✅ **QA aprovado.** Os testes de interface passaram, e a análise não encontrou problema novo no commit ${COMMIT:0:7}. Os detalhes e as capturas estão no comentário do QA." ||
   echo "::warning::O GitHub recusou a aprovação. Confira Settings > Actions > General > Workflow permissions."
