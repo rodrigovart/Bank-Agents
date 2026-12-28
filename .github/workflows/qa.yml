@@ -1,7 +1,8 @@
 name: QA
 
 # Agente de QA, chamado pelo workflow de um projeto. Roda os testes de interface, explora o que o PR
-# mudou e comenta o resultado, com capturas de tela. Nunca trava o merge.
+# mudou e comenta o resultado, com capturas de tela. Se está tudo certo, aprova. Nunca trava o merge.
+# Para aprovar, o projeto precisa permitir em Settings > Actions > General > Workflow permissions.
 # O projeto precisa ter a action `.github/actions/prepare-ios`, que liga o simulador e gera o projeto.
 #
 # O código do PR roda na mesma máquina do agente. Por isso, só PR do próprio repositório recebe o
@@ -75,7 +76,10 @@ jobs:
 
       - name: Montar o relatório
         if: ${{ !cancelled() }}
-        run: test ! -d qa.xcresult || python3 .agents/qa/report.py qa.xcresult report
+        run: |
+          # O PR poderia trazer uma pasta `report` com a própria aprovação.
+          rm -rf report
+          test ! -d qa.xcresult || python3 .agents/qa/report.py qa.xcresult report
 
       # Sem o segredo, como em um fork, o relatório sai só com os testes prontos. O agente é um extra:
       # se ele falhar, o relatório avisa, e o resultado do job continua sendo o dos testes.
@@ -187,6 +191,15 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha }}
           RESULT: ${{ needs.ui-tests.result }}
         run: .agents/qa/publish.sh report
+
+      - name: Aprovar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RESULT: ${{ needs.ui-tests.result }}
+        run: .agents/qa/approve.sh report
 
   # Em um job próprio, para a label sair mesmo quando os testes são pulados ou falham. Em um fork,
   # o token só lê, e a label precisa ser tirada à mão.

@@ -128,9 +128,10 @@ jobs:
           STARTED: ${{ steps.credential.outputs.started }}
         run: |
           set -o pipefail
-          # Só as do próprio agente: uma pessoa pode ter revisado no mesmo intervalo.
+          # Só as do próprio agente: uma pessoa ou o QA, que usa o mesmo usuário, podem ter aprovado no
+          # mesmo intervalo.
           count=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews?per_page=100" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and .state != "PENDING" and .body != "" and .submitted_at >= env.STARTED) | .id' | wc -l)
+            --jq '.[] | select(.user.login == "github-actions[bot]" and .state != "PENDING" and .body != "" and (.body | startswith("<!-- qa -->") | not) and .submitted_at >= env.STARTED) | .id' | wc -l)
           if [ "$count" -eq 0 ]; then
             echo "::error::A revisão terminou sem ser publicada. Rode o job de novo."
             exit 1
