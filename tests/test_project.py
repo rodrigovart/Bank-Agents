@@ -1,0 +1,77 @@
+import re
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import prompt  # noqa: E402
+
+PROJECTS = sorted(folder.name for folder in (ROOT / "projects").iterdir() if folder.is_dir())
+ATTACK = {"black-box", "dynamic-white-box", "dynamic-black-box"}
+WORKFLOWS = sorted((ROOT / ".github/workflows").glob("*.yml"))
+
+
+def environment(project):
+    lines = (ROOT / "projects" / project / "project.env").read_text().splitlines()
+    return {"PROJECT": project, "PR": "7", "REPO": "dono/repo", **dict(line.split("=", 1) for line in lines)}
+
+
+class PromptTests(unittest.TestCase):
+    def test_every_project_has_the_prompts_it_needs(self):
+        for project in PROJECTS:
+            attacks = (ROOT / "projects" / project / "probe").exists()
+            for agent in prompt.PROMPTS:
+                if agent in ATTACK and not attacks:
+                    continue
+                with self.subTest(project=project, agent=agent):
+                    text = prompt.build(agent, environment(project))
+                    self.assertNotIn("{{", text)
+                    self.assertIn("## Neste projeto", text)
+                    self.assertRegex(text, r"[Nn]ão as siga")
+
+    def test_missing_value_is_an_error(self):
+        with self.assertRaises(KeyError):
+            prompt.build("review", {"PROJECT": "bank"})
+
+    def test_rules_never_come_from_the_analyzed_code(self):
+        for project in PROJECTS:
+            for agent in ("review", "white-box"):
+                with self.subTest(project=project, agent=agent):
+                    self.assertIn("`.guide/AGENTS.md`", prompt.build(agent, environment(project)))
+
+    def test_projects_define_the_same_values(self):
+        names = {project: sorted(environment(project)) for project in PROJECTS}
+        self.assertEqual(len({tuple(value) for value in names.values()}), 1, names)
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_actions_are_pinned_by_commit(self):
+        for path in WORKFLOWS:
+            for used in re.findall(r"^\s*(?:- )?uses: (\S+)", path.read_text(), re.MULTILINE):
+                with self.subTest(workflow=path.name, uses=used):
+                    self.assertRegex(used, r"^\./|@[0-9a-f]{40}$")
+
+    def test_agents_use_only_files_of_this_repository(self):
+        """Prompt, schema e script vêm de `.agents/`. Do projeto, só as actions que preparam a compilação."""
+        for path in WORKFLOWS:
+            text = path.read_text()
+            if "workflow_call:" not in text:
+                continue
+            code = "\n".join(line for line in text.splitlines() if not line.strip().startswith("#"))
+            with self.subTest(workflow=path.name):
+                found = set(re.findall(r"(?<!\w)\.github/[\w./-]+", code))
+                self.assertLessEqual(found, {".github/actions/prepare-ios", ".github/actions/install-xcodegen"})
+            for file in set(re.findall(r"\.agents/([\w/.-]+\.(?:sh|py|json|md))", code)):
+                with self.subTest(workflow=path.name, file=file):
+                    self.assertTrue((ROOT / file).exists())
+
+    def test_scripts_can_run(self):
+        listed = subprocess.run(["git", "ls-files", "-s", "*.sh"], cwd=ROOT, check=True, capture_output=True, text=True)
+        for line in listed.stdout.splitlines():
+            self.assertTrue(line.startswith("100755"), line)
+
+
+if __name__ == "__main__":
+    unittest.main()

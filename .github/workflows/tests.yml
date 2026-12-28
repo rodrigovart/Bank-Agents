@@ -1,0 +1,26 @@
+name: Testes
+
+# Confere os scripts, os prompts de cada projeto e se toda action está fixada por commit.
+on:
+  pull_request:
+  push:
+    branches: [master, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Testes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Testar
+        run: python3 -m unittest discover -v -s tests
+
+      - name: Conferir os scripts
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck --severity=warning
