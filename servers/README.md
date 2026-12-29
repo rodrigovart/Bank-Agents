@@ -44,4 +44,4 @@ createdb bank_qa
 API_DIR=$PWD/../Bank-API BFF_DIR=$PWD/../Bank-BFF DATABASE_URL=postgresql://$USER@localhost/bank_qa node servers/qa/checks.mjs
 ```
 
-O banco é apagado a cada execução. Por isso ele precisa se chamar `bank_qa`, e outro nome é recusado.
+O banco é apagado a cada execução. Por isso ele precisa se chamar `bank_qa`, e outro nome é recusado. O dos aparelhos do BFF, `bank_qa_bff`, é criado sozinho.
