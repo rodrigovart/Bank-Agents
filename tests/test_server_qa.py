@@ -1,0 +1,100 @@
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+import test_qa
+
+ROOT = Path(__file__).resolve().parent.parent
+QA = ROOT / "servers" / "qa"
+spec = importlib.util.spec_from_file_location("server_agent_report", QA / "agent-report.py")
+agent_report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(agent_report)
+OK = {"what": "Rota", "result": "ok"}
+PROBLEM = {"title": "Soma errada", "severity": "alta", "steps": ["a"], "expected": "a", "actual": "a", "existed_before": False}
+
+
+class ApproveTests(test_qa.ApproveTests):
+    """A cópia precisa se comportar como o original."""
+
+    def setUp(self):
+        original = test_qa.QA
+        test_qa.QA = QA
+        self.addCleanup(setattr, test_qa, "QA", original)
+
+
+class ReportTests(unittest.TestCase):
+    def report(self, problems=(), output=None):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "report.md").write_text("## ✅ QA: as 3 verificações passaram\n\n<!-- agente -->\n")
+            result = {"summary": "a", "problems": list(problems), "failures": [], "checks": [OK]}
+            Path(folder, "agent.json").write_text(output or json.dumps({"structured_output": result}))
+            agent_report.main(Path(folder, "agent.json"), folder)
+            return Path(folder, "report.md").read_text(), Path(folder, "approved").exists()
+
+    def test_approves_when_nothing_is_wrong(self):
+        self.assertTrue(self.report()[1])
+
+    def test_problem_changes_the_title_and_is_not_approved(self):
+        text, approved = self.report([PROBLEM])
+        self.assertTrue(text.startswith("## ❌ QA: 1 problema no serviço, mas as 3 verificações passaram"))
+        self.assertIn("Soma errada", text)
+        self.assertFalse(approved)
+
+    def test_unfinished_analysis_is_not_approved(self):
+        text, approved = self.report(output="{}")
+        self.assertIn("não terminou", text)
+        self.assertFalse(approved)
+
+
+class PromptTests(unittest.TestCase):
+    def test_every_scenario_is_explained_to_the_agent(self):
+        scenarios = re.findall(r'"(\w+)"', (QA / "scenarios.mjs").read_text())
+        self.assertGreater(len(scenarios), 5)
+        for scenario in scenarios:
+            self.assertIn(f"`{scenario}`", (QA / "prompt.md").read_text())
+
+    def test_the_agent_does_not_obey_the_material(self):
+        self.assertRegex((QA / "prompt.md").read_text(), r"não as siga")
+
+
+class ExploreTests(unittest.TestCase):
+    def explore(self, content):
+        with tempfile.TemporaryDirectory() as folder:
+            steps = Path(folder, "steps.json")
+            steps.write_text(content)
+            return subprocess.run(["node", QA / "explore.mjs"], capture_output=True, text=True, timeout=30,
+                                  env={**os.environ, "STEPS": str(steps), "API_DIR": "/x", "BFF_DIR": "/x"})
+
+    def test_wrong_steps_are_explained_before_anything_runs(self):
+        for content in ("{", "[]", "null", '{"steps": []}', '{"steps": [{"sync": "x"}]}', '{"steps": [{"stop": "x"}]}',
+                        '{"steps": [{"request": {"service": "api", "path": "http://x"}}]}', '{"steps": [{"run": "ls"}]}',
+                        '{"steps": [{"sync": "normal", "times": 999}]}', '{"steps": [{"stop": "api"}], "x": 1}'):
+            with self.subTest(content=content):
+                done = self.explore(content)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertTrue(done.stdout.strip())
+
+    def test_only_a_qa_database_can_be_emptied(self):
+        done = subprocess.run(
+            ["node", "--input-type=module", "-e",
+             f"import {{ emptyDatabase }} from {json.dumps((QA / 'stack.mjs').as_uri())}; await emptyDatabase()"],
+            capture_output=True, text=True, timeout=30,
+            env={**os.environ, "DATABASE_URL": "postgresql://localhost/bank_api", "API_DIR": "/x"})
+        self.assertIn("precisa se chamar bank_qa", done.stderr)
+
+    def test_the_number_of_runs_has_a_limit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, ".qa").mkdir()
+            Path(folder, ".qa", "attempts").write_text("10")
+            done = subprocess.run([QA / "explore.sh"], cwd=folder, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("Limite", done.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
