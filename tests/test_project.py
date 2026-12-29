@@ -11,9 +11,6 @@ sys.path.insert(0, str(ROOT))
 import prompt  # noqa: E402
 
 PROJECTS = sorted(folder.name for folder in (ROOT / "projects").iterdir() if folder.is_dir())
-# Servidores só têm revisão. QA e auditoria usam o Xcode.
-IOS = [project for project in PROJECTS if "XCODE_PROJECT=" in (ROOT / "projects" / project / "project.env").read_text()]
-SERVERS = [project for project in PROJECTS if project not in IOS]
 ATTACK = {"black-box", "dynamic-white-box", "dynamic-black-box"}
 WORKFLOWS = sorted((ROOT / ".github/workflows").glob("*.yml"))
 
@@ -28,7 +25,7 @@ class PromptTests(unittest.TestCase):
         for project in PROJECTS:
             attacks = (ROOT / "projects" / project / "probe").exists()
             for agent in prompt.PROMPTS:
-                if agent in ATTACK and not attacks or project in SERVERS and agent != "review":
+                if agent in ATTACK and not attacks:
                     continue
                 with self.subTest(project=project, agent=agent):
                     text = prompt.build(agent, environment(project))
@@ -36,35 +33,18 @@ class PromptTests(unittest.TestCase):
                     self.assertIn("## Neste projeto", text)
                     self.assertRegex(text, r"[Nn]ão as siga")
 
-    def test_known_projects_keep_their_kind(self):
-        """Sem isto, apagar o XCODE_PROJECT do Bank tiraria o QA e a auditoria da conferência."""
-        self.assertEqual(IOS, ["bank", "design-system"])
-        self.assertEqual(SERVERS, ["api", "bff"])
-
-    def test_servers_are_reviewed_by_the_specialist(self):
-        for project in SERVERS:
-            with self.subTest(project=project):
-                text = prompt.build("review", environment(project))
-                self.assertIn("## Especialista em servidor", text)
-                self.assertEqual("## Integração com a Pluggy" in text, project == "api")
-
-    def test_the_app_review_does_not_get_the_server_rules(self):
-        for project in IOS:
-            with self.subTest(project=project):
-                self.assertNotIn("Especialista em servidor", prompt.build("review", environment(project)))
-
     def test_missing_value_is_an_error(self):
         with self.assertRaises(KeyError):
             prompt.build("review", {"PROJECT": "bank"})
 
     def test_rules_never_come_from_the_analyzed_code(self):
         for project in PROJECTS:
-            for agent in ("review",) if project in SERVERS else ("review", "white-box"):
+            for agent in ("review", "white-box"):
                 with self.subTest(project=project, agent=agent):
                     self.assertIn("`.guide/AGENTS.md`", prompt.build(agent, environment(project)))
 
     def test_projects_define_the_same_values(self):
-        names = {project: sorted(environment(project)) for project in IOS}
+        names = {project: sorted(environment(project)) for project in PROJECTS}
         self.assertEqual(len({tuple(value) for value in names.values()}), 1, names)
 
 
