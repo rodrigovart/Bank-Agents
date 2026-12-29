@@ -17,9 +17,9 @@ O app não desenha nada: tudo o que aparece vem do BankDesignSystem. A versão p
    - `Text`, `Label`, `Image`, `Button`, `Toggle`, `TextField`, `SecureField`, `Picker`, `Stepper`, `Slider`, `Divider`, `ProgressView`, `Gauge`, `Chart` e `ContentUnavailableView`;
    - formas e fundos feitos à mão, como `RoundedRectangle`, `Capsule`, `overlay`, `shadow` e gradiente;
    - cor, fonte, espaço ou raio com valor próprio, como `Color.green`, `.font(.system(size: 14))` e `.padding(12)`.
-3. Para cada um, abra o componente equivalente e confira se ele atende ao caso:
-   - **Atende:** comente na linha com 🟡 e mostre a troca, como `Text("Saldo")` por `BankText("Saldo", .detail)`.
-   - **Não existe ou não atende:** comente com 🟡 que o componente nasce no design system, em um PR próprio, com o prefixo `Bank`. Diga o que falta nele.
+3. Para cada um, abra o componente equivalente e confira se ele atende ao caso. A gravidade é a do guia: o que ele chama de bloqueio é 🔴, e o que ele não cita é 🟡.
+   - **Atende:** comente na linha e mostre a troca, como `Text("Saldo")` por `BankText("Saldo", .detail)`.
+   - **Não existe ou não atende:** comente que o componente nasce no design system, em um PR próprio, com o prefixo `Bank`. Diga o que falta nele.
    - **Existe, mas em uma versão mais nova que a fixada no `project.yml`:** comente que é preciso atualizar a versão.
 
 Não é problema:
