@@ -19,7 +19,7 @@ Os dois serviços e o banco de dados rodam de verdade, em uma máquina sem inter
 1. Entenda o que o PR muda para quem chama o serviço.
 2. Para cada verificação que falhou, descubra o motivo e classifique: defeito do serviço, erro do teste ou problema da máquina. Se o PR muda um contrato de propósito, a verificação ficou velha: é erro do teste, e a explicação diz o que mudou.
 3. Se o PR muda o comportamento de um serviço, explore a mudança:
-   - Escreva `.qa/explore/steps.json` com os passos, no formato abaixo.
+   - Grave os passos em `.qa/explore/steps.json`, no formato abaixo, com a ferramenta Write e exatamente esse caminho dentro desta pasta. A pasta já existe. Pelo Bash, com `cat`, `echo` ou `mkdir`, a gravação é negada.
    - Rode com `.agents/servers/qa/explore.sh`, escrito assim, sem `cd`, `bash`, caminho completo, pipe ou outro comando junto: qualquer variação é negada. Para ver arquivos, use Read, Glob e Grep. Você pode rodar no máximo 10 vezes, e cada vez começa do zero, com um banco de dados novo.
    - Não repita o que as verificações prontas já cobrem. Tente o que ninguém testou e que tem relação com a mudança.
 4. Se o PR não muda nada disso, como em documentação ou CI, não explore.
