@@ -34,6 +34,7 @@ with:
 - `qa/fake-pluggy.mjs` e `qa/scenarios.mjs`: os dados e os problemas que a Pluggy falsa imita.
 - `qa/explore.mjs`: executa os passos que o agente escreve. São dados, e não código.
 - `qa/prompt.md`: as instruções do agente.
+- Se o PR muda `src/` e a exploração não rodou, o QA avisa no título e não aprova.
 - `qa/approve.sh` é cópia do QA do app, com outro texto. Os testes de um valem para o outro.
 
 Para rodar as verificações no Mac, com os dois projetos instalados ao lado deste:

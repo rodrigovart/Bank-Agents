@@ -145,8 +145,8 @@ jobs:
       - name: Juntar a análise
         if: ${{ !cancelled() && steps.agent.outputs.wanted == 'true' }}
         run: |
-          # Só números e o tipo do resultado: o log é público.
-          jq -c '{subtype, is_error, num_turns, duration_ms, denied: [.permission_denials[]?.tool_name]}' .qa/agent.json || true
+          # Só números, o tipo do resultado e o que foi negado: o log é público.
+          jq -c '{subtype, is_error, num_turns, duration_ms, denied: [.permission_denials[]? | [.tool_name, .tool_input.file_path // empty]]}' .qa/agent.json || true
           python3 .agents/servers/qa/agent-report.py .qa/agent.json report
 
       - name: Guardar o relatório

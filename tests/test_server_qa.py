@@ -28,8 +28,11 @@ class ApproveTests(test_qa.ApproveTests):
 
 
 class ReportTests(unittest.TestCase):
-    def report(self, problems=(), output=None):
+    def report(self, problems=(), output=None, diff="", attempts=None):
         with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "diff.patch").write_text(diff)
+            if attempts:
+                Path(folder, "attempts").write_text(attempts)
             Path(folder, "report.md").write_text("## ✅ QA: as 3 verificações passaram\n\n<!-- agente -->\n")
             result = {"summary": "a", "problems": list(problems), "failures": [], "checks": [OK]}
             Path(folder, "agent.json").write_text(output or json.dumps({"structured_output": result}))
@@ -44,6 +47,19 @@ class ReportTests(unittest.TestCase):
         self.assertTrue(text.startswith("## ❌ QA: 1 problema no serviço, mas as 3 verificações passaram"))
         self.assertIn("Soma errada", text)
         self.assertFalse(approved)
+
+    def test_changed_service_is_only_approved_after_an_exploration(self):
+        for diff in ("+++ b/src/app.ts\n", "--- a/src/app.ts\n+++ /dev/null\n"):
+            with self.subTest(diff=diff):
+                text, approved = self.report(diff=diff)
+                self.assertTrue(text.startswith("## ⚠️ QA: as 3 verificações passaram, mas a exploração não rodou"))
+                self.assertFalse(approved)
+                text, approved = self.report(diff=diff, attempts="1")
+                self.assertTrue(text.startswith("## ✅"))
+                self.assertTrue(approved)
+
+    def test_documentation_is_approved_without_an_exploration(self):
+        self.assertTrue(self.report(diff="+++ b/README.md\n+ veja src/app.ts\n")[1])
 
     def test_unfinished_analysis_is_not_approved(self):
         text, approved = self.report(output="{}")
