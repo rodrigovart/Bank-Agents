@@ -1,7 +1,7 @@
 // As verificações prontas, iguais em todo PR. Mostra o relatório em Markdown e sai com erro se algo falhar.
 // Só usa o que os serviços mostram para fora: comandos, rotas e log.
 import assert from "node:assert/strict";
-import { emptyDatabase, FORBIDDEN, logs, request, start, stop, stopAll, sync } from "./stack.mjs";
+import { command, emptyDatabase, FORBIDDEN, HAS_PAIRING, logs, openPairing, pair, request, start, stop, stopAll, sync } from "./stack.mjs";
 
 const ALL = "/v1/transactions?from=2000-01-01&to=2099-12-31";
 const month = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
@@ -25,6 +25,38 @@ async function stored() {
 }
 const byId = (items) => items.map(({ id }) => id).sort();
 
+/** Só para o BFF que pareia. Saem da condição quando ele estiver na `develop` e na `master`. */
+const pairingChecks = {
+  "O código pareia um aparelho só, mesmo usado ao mesmo tempo": async () => {
+    const code = await openPairing();
+    const answers = await Promise.all(Array.from({ length: 10 }, () => pair(code)));
+    assert.deepEqual(answers.map(({ status }) => status).sort(), [201, ...Array(9).fill(401)]);
+    assert.equal((await pair(code)).status, 401);
+  },
+  "Código errado, ou trocado por um novo, não pareia nem impede o certo": async () => {
+    const old = await openPairing();
+    const code = await openPairing();
+    for (const wrong of [old, "2222-2222-2222", "x"]) assert.equal((await pair(wrong)).status, 401);
+    assert.equal((await pair(code.toLowerCase().replaceAll("-", " "))).status, 201);
+    for (const name of ["", "x".repeat(61), "a\u001b[2J"]) assert.equal((await pair(code, name)).status, 400);
+  },
+  "Aparelho cancelado perde o acesso na hora, e os outros não": async () => {
+    const { json } = await pair(await openPairing(), "Aparelho perdido");
+    await ok("bff", "/v1/home", { token: json.token });
+    const { output } = await command("devices");
+    assert.ok(!output.includes(json.token), "O comando mostrou a chave");
+    const id = output.split("\n").find((line) => line.includes("Aparelho perdido")).split(" ")[0];
+    assert.equal((await command("devices", "remove", id)).code, 0);
+    assert.equal((await call("bff", "/v1/home", { token: json.token })).status, 401);
+    await ok("bff", "/v1/home");
+  },
+  "O pareamento sobrevive a uma troca de versão do servidor": async () => {
+    assert.equal(await stop("bff"), 0, "O BFF não fechou com SIGTERM");
+    await start("bff");
+    await ok("bff", "/v1/home");
+  },
+};
+
 const checks = {
   "API e BFF sobem e respondem": async () => {
     await start("api");
@@ -42,6 +74,8 @@ const checks = {
       for (const [path, operations] of routes) {
         const url = path.replace(/\{\w+\}/g, "11111111-2222-4333-8444-555555555555");
         for (const method of Object.keys(operations)) {
+          // O pareamento é aberto: a credencial é o código, conferido em outra verificação.
+          if (service === "bff" && method === "post" && path === "/v1/devices") continue;
           for (const auth of ["none", "wrong", "other"]) {
             const { status } = await call(service, url, { method: method.toUpperCase(), auth });
             assert.equal(status, 401, `${service} ${method} ${path} com a chave "${auth}" respondeu ${status}`);
@@ -50,6 +84,7 @@ const checks = {
       }
     }
   },
+  ...(HAS_PAIRING ? pairingChecks : {}),
   "A sincronização guarda bancos, contas e lançamentos": async () => {
     const { code, output } = await sync();
     assert.equal(code, 0, output);

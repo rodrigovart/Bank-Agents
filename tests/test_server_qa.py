@@ -89,11 +89,23 @@ class ExploreTests(unittest.TestCase):
     def test_wrong_steps_are_explained_before_anything_runs(self):
         for content in ("{", "[]", "null", '{"steps": []}', '{"steps": [{"sync": "x"}]}', '{"steps": [{"stop": "x"}]}',
                         '{"steps": [{"request": {"service": "api", "path": "http://x"}}]}', '{"steps": [{"run": "ls"}]}',
-                        '{"steps": [{"sync": "normal", "times": 999}]}', '{"steps": [{"stop": "api"}], "x": 1}'):
+                        '{"steps": [{"sync": "normal", "times": 999}]}', '{"steps": [{"pair": true}]}', '{"steps": [{"stop": "api"}], "x": 1}'):
             with self.subTest(content=content):
                 done = self.explore(content)
                 self.assertEqual(done.returncode, 2, done.stderr)
                 self.assertTrue(done.stdout.strip())
+
+    def test_pairing_is_only_offered_when_the_service_has_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "src", "commands").mkdir(parents=True)
+            Path(folder, "src", "commands", "pair.ts").touch()
+            steps = Path(folder, "steps.json")
+            steps.write_text('{"steps": [{"pair": "x"}]}')
+            env = {**os.environ, "STEPS": str(steps), "API_DIR": "/x", "BFF_DIR": folder,
+                   "DATABASE_URL": "postgresql://localhost/bank_qa_teste"}
+            done = subprocess.run(["node", QA / "explore.mjs"], capture_output=True, text=True, timeout=30, env=env)
+            self.assertEqual(done.returncode, 2, done.stderr)
+            self.assertIn("`pair` só aceita `true`", done.stdout)
 
     def test_only_a_qa_database_can_be_emptied(self):
         done = subprocess.run(
