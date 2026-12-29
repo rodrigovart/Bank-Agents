@@ -1,6 +1,8 @@
+import os
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -44,6 +46,46 @@ class PromptTests(unittest.TestCase):
     def test_projects_define_the_same_values(self):
         names = {project: sorted(environment(project)) for project in PROJECTS}
         self.assertEqual(len({tuple(value) for value in names.values()}), 1, names)
+
+
+class DesignSystemTests(unittest.TestCase):
+    """O script roda com um `git` de mentira, sem rede."""
+
+    def run_script(self, project, creates="Sources/BankDesignSystem/Components/BankText.swift"):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        git = folder / "bin" / "git"
+        git.parent.mkdir()
+        git.write_text(
+            '#!/bin/bash\necho "$@" >> git.log\nfor target; do :; done\n'
+            f'mkdir -p "$target/$(dirname "{creates}")" && touch "$target/{creates}"\n'
+        )
+        git.chmod(0o755)
+        # O PR não pode trazer a própria versão da pasta.
+        (folder / ".design-system").mkdir()
+        (folder / ".design-system" / "do-pr.md").touch()
+        result = subprocess.run(
+            [ROOT / "design-system.sh"], cwd=folder, capture_output=True, text=True,
+            env={"PROJECT": project, "PATH": f"{git.parent}:{os.environ['PATH']}"},
+        )
+        return folder, result
+
+    def test_the_app_gets_the_published_components(self):
+        folder, result = self.run_script("bank")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--branch master https://github.com/rodrigovart/Bank-DesignSystem.git", (folder / "git.log").read_text())
+        self.assertFalse((folder / ".design-system" / "do-pr.md").exists())
+
+    def test_the_design_system_downloads_nothing(self):
+        folder, result = self.run_script("design-system")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((folder / "git.log").exists())
+        self.assertFalse((folder / ".design-system").exists())
+
+    def test_an_empty_list_of_components_is_an_error(self):
+        _, result = self.run_script("bank", creates="README.md")
+        self.assertNotEqual(result.returncode, 0)
 
 
 class WorkflowTests(unittest.TestCase):

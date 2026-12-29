@@ -66,6 +66,10 @@ jobs:
           REPO: ${{ github.repository }}
         run: .agents/guide.sh
 
+      - name: Buscar o design system
+        if: steps.credential.outputs.ready == 'true'
+        run: .agents/design-system.sh
+
       # `gh pr view` não mostra os comentários de linha, e o mesmo código passa por vários PRs em stack.
       - name: Juntar comentários e issues anteriores
         if: steps.credential.outputs.ready == 'true'

@@ -8,7 +8,7 @@ Eles ficam fora dos projetos por um motivo: quem julga um PR não pode ser alter
 
 | Workflow | O que faz | Resultado |
 |---|---|---|
-| [`review.yml`](.github/workflows/review.yml) | Revisa o PR: Swift, arquitetura, DevOps e segurança | Comentários nas linhas e uma revisão |
+| [`review.yml`](.github/workflows/review.yml) | Revisa o PR: Swift, arquitetura, uso do design system, DevOps e segurança | Comentários nas linhas e uma revisão |
 | [`qa.yml`](.github/workflows/qa.yml) | Roda os testes de interface e explora no simulador o que mudou | Um comentário com capturas de tela e, se está tudo certo, a aprovação do PR |
 | [`security.yml`](.github/workflows/security.yml) | Audita o projeto pelo OWASP Mobile Top 10 | Issues com a label `security` |
 
@@ -47,7 +47,7 @@ jobs:
 
 - `review/`, `qa/` e `security/`: instruções e scripts comuns.
 - `projects/<projeto>/`: o que muda de um projeto para o outro. `project.env` tem nomes e caminhos, e os `.md` completam as instruções.
-- `prompt.py`: junta as duas partes. `guide.sh`: busca o `AGENTS.md` da `develop`.
+- `prompt.py`: junta as duas partes. `guide.sh`: busca o `AGENTS.md` da `develop`. `design-system.sh`: baixa a versão publicada do design system que o projeto usa, para a revisão cobrar os componentes que já existem.
 
 Para incluir um projeto, crie a pasta dele em `projects/`. Os testes conferem se não falta nada.
 
