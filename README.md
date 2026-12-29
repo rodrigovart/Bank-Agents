@@ -1,6 +1,6 @@
 # Bank-Agents
 
-Os agentes de revisão, QA e segurança do [Bank](https://github.com/rodrigovart/Bank) e do [Bank-DesignSystem](https://github.com/rodrigovart/Bank-DesignSystem), e o agente de revisão da [Bank-API](https://github.com/rodrigovart/Bank-API) e do [Bank-BFF](https://github.com/rodrigovart/Bank-BFF).
+Os agentes de revisão, QA e segurança do [Bank](https://github.com/rodrigovart/Bank) e do [Bank-DesignSystem](https://github.com/rodrigovart/Bank-DesignSystem).
 
 Eles ficam fora dos projetos por um motivo: quem julga um PR não pode ser alterado por esse PR. O workflow do projeto busca os agentes aqui na hora de rodar, em um commit fixado, e as regras do projeto (`AGENTS.md`) vêm sempre da `develop`.
 
@@ -8,7 +8,7 @@ Eles ficam fora dos projetos por um motivo: quem julga um PR não pode ser alter
 
 | Workflow | O que faz | Resultado |
 |---|---|---|
-| [`review.yml`](.github/workflows/review.yml) | Revisa o PR: arquitetura, DevOps e segurança. No app, também Swift e uso do design system. Nos servidores, TypeScript, Node, API, BFF e integrações | Comentários nas linhas e uma revisão |
+| [`review.yml`](.github/workflows/review.yml) | Revisa o PR: Swift, arquitetura, uso do design system, DevOps e segurança | Comentários nas linhas e uma revisão |
 | [`qa.yml`](.github/workflows/qa.yml) | Roda os testes de interface e explora no simulador o que mudou | Um comentário com capturas de tela e, se está tudo certo, a aprovação do PR |
 | [`security.yml`](.github/workflows/security.yml) | Audita o projeto pelo OWASP Mobile Top 10 | Issues com a label `security` |
 
@@ -41,17 +41,13 @@ jobs:
 - Para atualizar, troque o commit em um PR do projeto. É assim que uma mudança daqui chega lá.
 - O gatilho e a concorrência ficam no projeto. As permissões também: o agente só recebe o que o projeto der.
 - Sem o segredo, os agentes não rodam.
-- O QA e a segurança só atendem os projetos iOS. Eles usam as actions `prepare-ios` e `install-xcodegen`, em `.github/actions` do projeto.
+- O QA e a segurança usam as actions `prepare-ios` e `install-xcodegen`, em `.github/actions` do projeto.
 
 ## Pastas
 
 - `review/`, `qa/` e `security/`: instruções e scripts comuns.
 - `projects/<projeto>/`: o que muda de um projeto para o outro. `project.env` tem nomes e caminhos, e os `.md` completam as instruções.
-- `prompt.py`: junta as partes. `guide.sh`: busca o `AGENTS.md` da `develop`. `design-system.sh`: baixa a versão publicada do design system que o projeto usa, para a revisão cobrar os componentes que já existem.
-- `specialists/`: especialidades que mais de um projeto usa, como a de servidor em Node.
-- `integrations/`: o que a revisão precisa saber de cada serviço de fora, como a Pluggy.
-
-O `PARTS` do `project.env` diz quais especialidades e integrações entram na revisão do projeto. Para uma integração nova, crie o arquivo dela e inclua o caminho no `PARTS`.
+- `prompt.py`: junta as duas partes. `guide.sh`: busca o `AGENTS.md` da `develop`. `design-system.sh`: baixa a versão publicada do design system que o projeto usa, para a revisão cobrar os componentes que já existem.
 
 Para incluir um projeto, crie a pasta dele em `projects/`. Os testes conferem se não falta nada.
 
