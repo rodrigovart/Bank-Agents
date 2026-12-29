@@ -18,3 +18,29 @@ with:
 - `prompt.py`: junta as partes.
 
 Para uma integração nova, crie o arquivo em `integrations/` e inclua o caminho em `INTEGRATIONS`, no `prompt.py`.
+
+# Agente de QA dos servidores
+
+Testa a Bank-API e o Bank-BFF juntos, em cada PR de um deles. O outro vem da `develop`, e assim aparece quando uma mudança em um quebra o outro.
+
+```yaml
+uses: rodrigovart/Bank-Agents/.github/workflows/server-qa.yml@<commit> # versão
+with:
+  project: api # ou bff
+```
+
+- **Sem dado real:** a Pluggy é falsa, e o banco de dados nasce e morre na execução. O código do PR roda em um contêiner sem internet e sem segredos.
+- `qa/checks.mjs`: as verificações prontas, iguais em todo PR. Rota ou regra nova que não pode quebrar ganha uma aqui.
+- `qa/fake-pluggy.mjs` e `qa/scenarios.mjs`: os dados e os problemas que a Pluggy falsa imita.
+- `qa/explore.mjs`: executa os passos que o agente escreve. São dados, e não código.
+- `qa/prompt.md`: as instruções do agente.
+- `qa/approve.sh` é cópia do QA do app, com outro texto. Os testes de um valem para o outro.
+
+Para rodar as verificações no Mac, com os dois projetos instalados ao lado deste:
+
+```bash
+createdb bank_qa
+API_DIR=$PWD/../Bank-API BFF_DIR=$PWD/../Bank-BFF DATABASE_URL=postgresql://$USER@localhost/bank_qa node servers/qa/checks.mjs
+```
+
+O banco é apagado a cada execução. Por isso ele precisa se chamar `bank_qa`, e outro nome é recusado.

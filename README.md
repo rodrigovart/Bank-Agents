@@ -10,6 +10,8 @@ Eles ficam fora dos projetos por um motivo: quem julga um PR não pode ser alter
 |---|---|---|
 | [`review.yml`](.github/workflows/review.yml) | Revisa o PR: Swift, arquitetura, uso do design system, DevOps e segurança | Comentários nas linhas e uma revisão |
 | [`qa.yml`](.github/workflows/qa.yml) | Roda os testes de interface e explora no simulador o que mudou | Um comentário com capturas de tela e, se está tudo certo, a aprovação do PR |
+| [`server-review.yml`](.github/workflows/server-review.yml) | Revisa o PR da Bank-API ou do Bank-BFF | Comentários nas linhas e uma revisão |
+| [`server-qa.yml`](.github/workflows/server-qa.yml) | Sobe a Bank-API e o Bank-BFF com dados inventados, roda as verificações prontas e explora o que mudou | Um comentário e, se está tudo certo, a aprovação do PR |
 | [`security.yml`](.github/workflows/security.yml) | Audita o projeto pelo OWASP Mobile Top 10 | Issues com a label `security` |
 
 Nenhum deles faz merge ou impede um merge.

@@ -1,0 +1,221 @@
+name: QA de servidor
+
+# Agente de QA da Bank-API e do Bank-BFF, chamado pelo workflow de um projeto. Sobe os dois serviços com
+# um banco de dados descartável e uma Pluggy falsa, roda as verificações prontas, explora o que o PR mudou
+# e comenta o resultado. Se está tudo certo, aprova. Nunca trava o merge.
+# Para aprovar, o projeto precisa permitir em Settings > Actions > General > Workflow permissions.
+#
+# O código do PR roda em um contêiner sem internet e sem segredos. O comentário sai de outro job, que não
+# toca nesse código.
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: api ou bff.
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Sem ele, rodam só as verificações prontas.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: ${{ inputs.project }}
+  NODE_IMAGE: node:26.15.1-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+  POSTGRES_IMAGE: postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+
+jobs:
+  checks:
+    name: Verificações
+    if: >-
+      !github.event.pull_request.draft &&
+      (github.event.action != 'labeled' || github.event.label.name == 'qa')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # As instruções vêm daqui, no commit fixado por quem chama. Nunca do código analisado.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agents
+          persist-credentials: false
+
+      # O outro serviço vem da `develop`: assim aparece quando uma mudança em um quebra o outro.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ github.repository_owner }}/${{ inputs.project == 'api' && 'Bank-BFF' || 'Bank-API' }}
+          ref: develop
+          path: .partner
+          persist-credentials: false
+
+      - name: Preparar as pastas
+        run: |
+          # O PR poderia trazer um relatório com a própria aprovação.
+          rm -rf report .qa .guide
+          mkdir -p report .qa/explore
+          if [ "$PROJECT" = api ]; then api="$PWD"; bff="$PWD/.partner"; else api="$PWD/.partner"; bff="$PWD"; fi
+          { echo "API_DIR=$api"; echo "BFF_DIR=$bff"; } >> "$GITHUB_ENV"
+
+      # Só aqui há internet, e os scripts de instalação dos pacotes não rodam.
+      - name: Instalar as dependências
+        run: |
+          for folder in "$API_DIR" "$BFF_DIR"; do
+            docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$folder:/app" -w /app "$NODE_IMAGE" \
+              npm ci --ignore-scripts --no-audit --no-fund
+          done
+
+      - name: Ligar o banco de dados
+        run: |
+          docker network create --internal qa
+          docker run -d --name qa-db --network qa -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=bank_qa "$POSTGRES_IMAGE"
+          for _ in {1..60}; do
+            # Pela rede: na primeira partida, o PostgreSQL atende só pelo soquete e reinicia em seguida.
+            if docker exec qa-db pg_isready -q -h 127.0.0.1 -U postgres -d bank_qa; then exit 0; fi
+            sleep 0.5
+          done
+          docker logs qa-db
+          exit 1
+
+      - name: Verificar
+        run: |
+          # Um contêiner que cai deixa o arquivo vazio, e isso não é um relatório.
+          status=0
+          .agents/servers/qa/run.sh checks.mjs > .qa/checks.md || status=$?
+          if [ -s .qa/checks.md ]; then mv .qa/checks.md report/report.md; fi
+          exit "$status"
+
+      # Sem o segredo, como em um fork, o relatório sai só com as verificações prontas. O agente é um extra:
+      # se ele falhar, o relatório avisa, e o resultado do job continua sendo o das verificações.
+      - name: Preparar o agente
+        id: agent
+        if: ${{ !cancelled() && hashFiles('report/report.md') != '' }}
+        continue-on-error: true
+        env:
+          TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::Agente não executado: falta o segredo CLAUDE_CODE_OAUTH_TOKEN."
+            exit 0
+          fi
+          # Se um passo abaixo falhar, o relatório precisa dizer que faltou a análise.
+          echo "wanted=true" >> "$GITHUB_OUTPUT"
+          .agents/guide.sh
+          gh pr view "$PR" --repo "$REPO" --json title,body > .qa/pr.json
+          gh pr diff "$PR" --repo "$REPO" > .qa/diff.patch
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # Em um passo sem segredos: os scripts de instalação dos pacotes herdariam o ambiente.
+      - name: Instalar o agente
+        if: ${{ !cancelled() && steps.agent.outputs.ready == 'true' }}
+        continue-on-error: true
+        run: npm install --global @anthropic-ai/claude-code@2.1.352
+
+      # Só escreve os passos e só roda o script de exploração. O resto é negado.
+      # Read, Glob e Grep ficam fora de `--allowedTools`: ali, valeriam para o disco inteiro, e o
+      # segredo está no ambiente. Sem isso, eles só leem a pasta do projeto.
+      - name: Testar com o agente
+        if: ${{ !cancelled() && steps.agent.outputs.ready == 'true' }}
+        timeout-minutes: 15
+        continue-on-error: true
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BASH_DEFAULT_TIMEOUT_MS: "300000"
+          BASH_MAX_TIMEOUT_MS: "300000"
+        run: |
+          claude --print --output-format json --json-schema "$(cat .agents/servers/qa/schema.json)" \
+            --max-turns 60 --permission-mode dontAsk --setting-sources user --strict-mcp-config \
+            --tools "Read,Glob,Grep,Write,Edit,Bash" \
+            --allowedTools "Edit(./.qa/explore/**),Bash(.agents/servers/qa/explore.sh)" \
+            < .agents/servers/qa/prompt.md > .qa/agent.json
+
+      - name: Juntar a análise
+        if: ${{ !cancelled() && steps.agent.outputs.wanted == 'true' }}
+        run: |
+          # Só números e o tipo do resultado: o log é público.
+          jq -c '{subtype, is_error, num_turns, duration_ms, denied: [.permission_denials[]?.tool_name]}' .qa/agent.json || true
+          python3 .agents/servers/qa/agent-report.py .qa/agent.json report
+
+      - name: Guardar o relatório
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: qa-report
+          path: report
+          if-no-files-found: ignore
+          retention-days: 7
+
+  comment:
+    name: Comentar no PR
+    needs: checks
+    # Em um fork, o token só lê e o comentário seria recusado.
+    if: >-
+      !cancelled() && needs.checks.result != 'skipped' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      COMMIT: ${{ github.event.pull_request.head.sha }}
+      RESULT: ${{ needs.checks.result }}
+    steps:
+      # Só as ferramentas: este job escreve no PR e não toca no código dele.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agents
+          persist-credentials: false
+
+      # Sem relatório, a preparação falhou: o comentário avisa.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: qa-report
+          path: report
+
+      - name: Publicar
+        run: .agents/servers/qa/publish.sh report
+
+      - name: Aprovar
+        run: .agents/servers/qa/approve.sh report
+
+  # Em um job próprio, para a label sair mesmo quando as verificações são puladas ou falham.
+  remove-label:
+    name: Tirar a label
+    needs: [checks, comment]
+    if: >-
+      !cancelled() && github.event.action == 'labeled' && github.event.label.name == 'qa' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LABEL: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/qa
+        # Alguém pode já ter tirado a label. Outro erro aparece: com ela no PR, não dá para rodar de novo.
+        run: |
+          error=$(gh api -X DELETE "$LABEL" 2>&1 > /dev/null) || [[ "$error" == *"HTTP 404"* ]] || {
+            echo "::error::A label continua no PR: $error"
+            exit 1
+          }
