@@ -1,8 +1,8 @@
 // Executa os passos que o agente escreveu em steps.json e mostra o que cada um respondeu.
-// O agente escreve dados, e não código: aqui só existem estas quatro ações.
+// O agente escreve dados, e não código: aqui só existem estas cinco ações.
 import { readFile } from "node:fs/promises";
 import { SCENARIOS } from "./scenarios.mjs";
-import { emptyDatabase, request, start, stop, stopAll, sync } from "./stack.mjs";
+import { emptyDatabase, HAS_PAIRING, openPairing, request, start, stop, stopAll, sync } from "./stack.mjs";
 
 const MAX_STEPS = 60;
 const MAX_TIMES = 50;
@@ -17,8 +17,9 @@ function validate({ steps, ...options }) {
   else {
     steps.forEach((step, index) => {
       const say = (text) => problems.push(`Passo ${index + 1}: ${text}`);
-      const actions = ["request", "sync", "stop", "start"].filter((name) => name in step);
-      if (actions.length !== 1) say("use uma ação: `request`, `sync`, `stop` ou `start`.");
+      const actions = ["request", "sync", "stop", "start", "pair"].filter((name) => name in step);
+      if (actions.length !== 1) say("use uma ação: `request`, `sync`, `stop`, `start` ou `pair`.");
+      if ("pair" in step && (step.pair !== true || !HAS_PAIRING)) say("`pair` só aceita `true`, e o BFF precisa ter o pareamento.");
       if (step.request && (!service(step.request.service) || !String(step.request.path).startsWith("/")))
         say('`request` pede `service` ("api" ou "bff") e `path` começando com "/".');
       if ("sync" in step && !SCENARIOS.includes(step.sync)) say(`cenários: ${SCENARIOS.join(", ")}.`);
@@ -32,7 +33,14 @@ function validate({ steps, ...options }) {
   return problems;
 }
 
+/** O código do último `pair`. O agente escreve os passos antes de ele existir, e usa `{{code}}` no lugar. */
+let code = "";
+
 async function perform(step) {
+  if (step.pair) {
+    code = await openPairing();
+    return `código: ${code}`;
+  }
   if (step.stop) return `parou com código ${await stop(step.stop)}`;
   if (step.start) {
     await start(step.start);
@@ -40,7 +48,7 @@ async function perform(step) {
   }
   const once = step.request
     ? async () => {
-        const { service, path, ...options } = step.request;
+        const { service, path, ...options } = JSON.parse(JSON.stringify(step.request).replaceAll("{{code}}", code));
         const { status, ms, text } = await request(service, path, options);
         const limit = step.full ? MAX_FULL_TEXT : MAX_TEXT;
         return { label: `${status} em ${ms} ms`, text: text.length > limit ? `${text.slice(0, limit)}… (${text.length} caracteres)` : text };

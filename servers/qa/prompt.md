@@ -41,6 +41,7 @@ Os dois serviços e o banco de dados rodam de verdade, em uma máquina sem inter
 
 - Antes do primeiro passo já rodou uma sincronização `normal`. Com `"empty": true` ao lado de `steps`, o banco de dados começa vazio.
 - `auth`: `valid` (padrão), `none`, `wrong` ou `other`, que é a chave do outro serviço.
+- `{ "pair": true }`: gera um código de pareamento no BFF, como `npm run pair`. Nos passos seguintes, `{{code}}` vira esse código, como em `"body": { "code": "{{code}}", "name": "QA" }` para `POST /v1/devices` com `"auth": "none"`. As outras chamadas já usam um aparelho pareado. Se o BFF ainda não tem pareamento, o passo é recusado.
 - `times`: repete o passo ao mesmo tempo, até 50 vezes. Serve para corrida e toque duplo.
 - `"full": true` no passo mostra a resposta inteira, e não só o começo.
 - `sync` lê a Pluggy falsa em um destes cenários, e só o banco A muda: `normal`, `bank_down` (fora do ar), `needs_reconnection` (autorização vencida), `reconnected` (todos os identificadores novos), `empty` (listas vazias), `missing_transaction` (um lançamento sumiu), `new_transaction` (um lançamento a mais), `malformed` (campo faltando) e `wrong_key` (chave recusada).
