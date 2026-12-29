@@ -25,7 +25,7 @@ env:
 
 jobs:
   review:
-    name: Revisão Swift
+    name: Revisão do PR
     # Forks não recebem os segredos do repositório, então a revisão não teria como rodar.
     if: >-
       !github.event.pull_request.draft &&
