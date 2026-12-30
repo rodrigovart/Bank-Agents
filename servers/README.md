@@ -46,3 +46,20 @@ API_DIR=$PWD/../Bank-API BFF_DIR=$PWD/../Bank-BFF DATABASE_URL=postgresql://$USE
 ```
 
 O banco é apagado a cada execução. Por isso ele precisa se chamar `bank_qa`, e outro nome é recusado. O dos aparelhos do BFF, `bank_qa_bff`, é criado sozinho.
+
+# Auditoria de segurança dos servidores
+
+Roda no PR de cada versão, de `release/*` ou `hotfix/*` para a `master`, e lê o código inteiro, e não só o que mudou.
+
+```yaml
+uses: rodrigovart/Bank-Agents/.github/workflows/server-security.yml@<commit> # versão
+with:
+  project: api # ou bff
+```
+
+- **O que roda:** um agente que segue cada rota, o CodeQL e o `npm audit`. Outra passada do agente confere os achados e descarta alarme falso. Nada do projeto é executado.
+- **Relatório:** um comentário no PR, atualizado a cada execução. Segredo encontrado aparece só pelo lugar, nunca pelo valor.
+- **Veredito:** o job `Veredito` reprova com achado de gravidade crítica ou alta, e também se alguma parte não rodou. Média e baixa aparecem no relatório e não reprovam.
+- **Quem decide a tag é o projeto:** o workflow de tag dele só cria a versão se o `Veredito` daquele commit passou.
+- **Risco aceito pelo dono:** fica em uma issue fechada, com a label `security`. A auditoria seguinte a reconhece e não reprova por ela. O estado da issue é lido do GitHub, e não do que o agente diz.
+- `security/prompt.py` junta as instruções, e `security/schema.py` adapta o formato de resposta da auditoria do app.
