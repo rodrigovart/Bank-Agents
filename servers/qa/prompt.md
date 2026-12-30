@@ -45,7 +45,7 @@ Os dois serviços e o banco de dados rodam de verdade, em uma máquina sem inter
 - `{{id:Nome}}`: vira o `id` do primeiro item com essa descrição ou esse nome em uma resposta anterior. Serve no caminho e no corpo. Peça antes uma tela que o mostre, como `/v1/home` para as contas e `/v1/statement?month=AAAA-MM` para os lançamentos. Depois, use `/v1/transactions/{{id:Farmácia}}`. Quem cria algo escolhe o próprio `id`, um UUID.
 - `times`: repete o passo ao mesmo tempo, até 50 vezes. Serve para corrida e toque duplo.
 - `"full": true` no passo mostra a resposta inteira, e não só o começo.
-- `sync` lê a Pluggy falsa em um destes cenários, e só o banco A muda: `normal`, `bank_down` (fora do ar), `needs_reconnection` (autorização vencida), `reconnected` (todos os identificadores novos), `empty` (listas vazias), `missing_transaction` (um lançamento sumiu), `new_transaction` (um lançamento a mais), `malformed` (campo faltando) e `wrong_key` (chave recusada).
+- `sync` lê a Pluggy falsa em um destes cenários, e só o banco A muda: `normal`, `bank_down` (fora do ar), `needs_reconnection` (autorização vencida), `reconnected` (todos os identificadores novos), `empty` (listas vazias), `missing_transaction` (um lançamento sumiu), `new_transaction` (um lançamento a mais), `bill_closing` (a parcela pendente some quando a fatura fecha), `bill_closed` (ela volta lançada, com outro identificador e outro dia), `malformed` (campo faltando) e `wrong_key` (chave recusada).
 
 O que costuma revelar defeito: limites de data, de tamanho e de página; valor zero, negativo ou enorme; texto com acento, aspas ou caractere invisível; a mesma chamada ao mesmo tempo; um banco ou serviço que cai no meio; soma que não bate entre duas rotas; e resposta que revela mais do que deveria.
 

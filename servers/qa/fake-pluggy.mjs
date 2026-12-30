@@ -67,6 +67,15 @@ const banks = {
 const [first] = Object.values(banks);
 if (scenario === "missing_transaction") first.transactions = first.transactions.filter(({ id }) => id !== "a3");
 if (scenario === "new_transaction") first.transactions.push(transaction("a10", "a-conta", { amount: 9.99, description: "Café" }));
+// Ao fechar a fatura, a parcela pendente some e depois volta lançada, com outro identificador e o dia da cobrança.
+if (scenario.startsWith("bill_clos")) {
+  const pending = first.transactions.find(({ id }) => id === "a8");
+  first.transactions = first.transactions.filter((one) => one !== pending);
+  if (scenario === "bill_closed") {
+    const creditCardMetadata = { ...pending.creditCardMetadata, billId: "a-fatura" };
+    first.transactions.push({ ...pending, id: "a8-lancada", date: at(today), status: "POSTED", creditCardMetadata });
+  }
+}
 if (scenario === "malformed") delete first.transactions[1].amount;
 if (scenario === "empty") Object.assign(first, { accounts: [], transactions: [], bills: [] });
 for (const account of first.accounts) account.id = renamed(account.id);
