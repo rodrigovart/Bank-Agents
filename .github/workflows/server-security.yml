@@ -1,0 +1,134 @@
+name: Auditoria de servidor
+
+# Auditoria de segurança da Bank-API e do Bank-BFF antes de cada versão, pelo OWASP API Security Top 10.
+# Lê o código inteiro da versão, e não só o que mudou, com um agente, o CodeQL e o `npm audit`.
+# O relatório sai em um comentário no PR. O job `Veredito` só fica verde se nada grave foi achado e tudo rodou:
+# é ele que o workflow de tag do projeto procura. O merge não depende dele.
+on:
+  workflow_call:
+    inputs:
+      project:
+        description: api ou bff.
+        type: string
+        required: true
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        description: Sem ele, a auditoria não roda, e a versão não é gerada.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT: ${{ inputs.project }}
+
+jobs:
+  audit:
+    name: Analisar
+    # Um PR de fork não recebe os segredos.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # `upload: never`: os alertas passam pela conferência, em vez de ir para a aba Security.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true
+        with:
+          languages: javascript-typescript,actions
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        continue-on-error: true
+        with:
+          upload: never
+          output: ${{ runner.temp }}/codeql
+
+      # Só lê o package-lock.json: nada do projeto é instalado nem executado.
+      - name: Procurar dependências vulneráveis
+        run: npm audit --package-lock-only --json > "$RUNNER_TEMP/npm-audit.json" || true
+
+      # Depois do CodeQL, que só deve ver o projeto. As instruções vêm daqui, no commit fixado por quem chama.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agents
+          persist-credentials: false
+
+      - name: Buscar as regras do projeto
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .agents/guide.sh
+
+      # O projeto não pode trazer um `.security` pronto.
+      - name: Analisar o código
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          rm -rf .security
+          mkdir .security
+          python3 .agents/servers/security/prompt.py audit > "$RUNNER_TEMP/audit.md"
+          python3 .agents/servers/security/schema.py analysis > "$RUNNER_TEMP/analysis.json"
+          .agents/security/run-agent.sh "$RUNNER_TEMP/audit.md" "$RUNNER_TEMP/analysis.json" .security/audit.json
+
+      - name: Reunir o material
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: .agents/servers/security/collect.sh "$RUNNER_TEMP/codeql" "$RUNNER_TEMP/npm-audit.json"
+
+      - name: Conferir os achados
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          python3 .agents/servers/security/prompt.py triage > "$RUNNER_TEMP/triage.md"
+          python3 .agents/servers/security/schema.py triage > "$RUNNER_TEMP/triage-schema.json"
+          rm -rf result
+          mkdir result
+          .agents/security/run-agent.sh "$RUNNER_TEMP/triage.md" "$RUNNER_TEMP/triage-schema.json" result/triage.json
+          if [ -f .security/missing.txt ]; then cp .security/missing.txt result/; fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: auditoria
+          path: result
+          retention-days: 7
+
+  # O único job que escreve no PR não roda agente nem lê o código auditado.
+  verdict:
+    name: Veredito
+    needs: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .agents
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: auditoria
+          path: result
+
+      - name: Publicar o relatório e decidir
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          AUDIT_SCOPE: "Análise do código da versão inteira, com CodeQL e npm audit. O servidor não foi atacado no ar."
+        run: python3 .agents/servers/security/publish.py result

@@ -12,9 +12,10 @@ Eles ficam fora dos projetos por um motivo: quem julga um PR não pode ser alter
 | [`qa.yml`](.github/workflows/qa.yml) | Roda os testes de interface e explora no simulador o que mudou | Um comentário com capturas de tela e, se está tudo certo, a aprovação do PR |
 | [`server-review.yml`](.github/workflows/server-review.yml) | Revisa o PR da Bank-API ou do Bank-BFF | Comentários nas linhas e uma revisão |
 | [`server-qa.yml`](.github/workflows/server-qa.yml) | Sobe a Bank-API e o Bank-BFF com dados inventados, roda as verificações prontas e explora o que mudou | Um comentário e, se está tudo certo, a aprovação do PR |
+| [`server-security.yml`](.github/workflows/server-security.yml) | Audita a versão inteira da Bank-API ou do Bank-BFF pelo OWASP API Security Top 10 | Um relatório no PR da versão e um veredito, que o projeto confere antes de gerar a tag |
 | [`security.yml`](.github/workflows/security.yml) | Audita o projeto pelo OWASP Mobile Top 10 | Issues com a label `security` |
 
-Nenhum deles faz merge ou impede um merge.
+Nenhum deles faz merge ou impede um merge. O veredito da auditoria de servidor segura a tag, e não o merge.
 
 ## Como um projeto usa
 

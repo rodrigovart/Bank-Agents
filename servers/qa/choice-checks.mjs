@@ -118,6 +118,22 @@ export const choiceChecks = {
     assert.equal(await change("DELETE", `/v1/transactions/${market.id}`), 204);
     assert.equal(await expense(), spent);
   },
+  "A parcela que some e volta lançada quando a fatura fecha mantém as escolhas": async () => {
+    const spent = await expense();
+    const installment = async () => (await stored()).transactions.find((one) => one.installment?.number === 2);
+    const pending = await installment();
+    const choices = { categoryId: "gifts", countsInTotals: false };
+    assert.equal(await change("PUT", `/v1/transactions/${pending.id}/choices`, { ...choices, placeRule: "keep" }), 204);
+    await sync("bill_closing");
+    assert.equal(await installment(), undefined);
+    await sync("bill_closed");
+    const { id, status, day, categoryId, countsInTotals } = await installment();
+    assert.deepEqual({ id, status, day, categoryId, countsInTotals }, { id: pending.id, status: "posted", day: today, ...choices });
+    assert.equal(await expense(), spent);
+    await sync();
+    assert.equal((await installment()).status, "pending");
+    assert.equal(await expense(), spent);
+  },
   "A regra de um lugar vale para o próximo lançamento dele que vier do banco": async () => {
     // O banco manda "Café". A regra nasce de um lançamento à mão, escrito de outro jeito.
     const coffee = entry({ description: "CAFE", categoryId: "restaurants" });

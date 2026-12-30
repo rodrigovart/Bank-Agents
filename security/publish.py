@@ -22,6 +22,7 @@ TOP10 = {
     "M7": "Proteção do binário", "M8": "Configuração insegura", "M9": "Armazenamento inseguro",
     "M10": "Criptografia insuficiente",
 }
+TOP10_NAME = "OWASP Mobile Top 10"
 AUDIT_MARKER = "<!-- auditoria -->"
 # O prompt já proíbe copiar segredos. Esta é a segunda barreira, porque as issues são públicas.
 SECRET = re.compile(
@@ -74,7 +75,7 @@ def finding_body(finding):
 
 def audit_lines(triage, reported):
     results = {item["id"]: item for item in triage["top10"]}
-    lines = [text(triage["summary"]), "", "| OWASP Mobile Top 10 | Resultado | Motivo |", "|---|---|---|"]
+    lines = [text(triage["summary"]), "", f"| {TOP10_NAME} | Resultado | Motivo |", "|---|---|---|"]
     for key, name in TOP10.items():
         item = results.get(key, {"result": "não testado", "reason": "A análise não respondeu este item."})
         lines.append(f"| {key} {name} | {RESULTS[item['result']]} | {text(item['reason'])} |")
