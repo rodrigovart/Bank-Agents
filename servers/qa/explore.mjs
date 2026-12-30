@@ -1,6 +1,7 @@
 // Executa os passos que o agente escreveu em steps.json e mostra o que cada um respondeu.
 // O agente escreve dados, e não código: aqui só existem estas cinco ações.
 import { readFile } from "node:fs/promises";
+import { fill, rememberCode, rememberIds } from "./placeholders.mjs";
 import { SCENARIOS } from "./scenarios.mjs";
 import { emptyDatabase, HAS_PAIRING, openPairing, request, start, stop, stopAll, sync } from "./stack.mjs";
 
@@ -33,12 +34,10 @@ function validate({ steps, ...options }) {
   return problems;
 }
 
-/** O código do último `pair`. O agente escreve os passos antes de ele existir, e usa `{{code}}` no lugar. */
-let code = "";
-
 async function perform(step) {
   if (step.pair) {
-    code = await openPairing();
+    const code = await openPairing();
+    rememberCode(code);
     return `código: ${code}`;
   }
   if (step.stop) return `parou com código ${await stop(step.stop)}`;
@@ -48,8 +47,9 @@ async function perform(step) {
   }
   const once = step.request
     ? async () => {
-        const { service, path, ...options } = JSON.parse(JSON.stringify(step.request).replaceAll("{{code}}", code));
-        const { status, ms, text } = await request(service, path, options);
+        const { service, path, ...options } = fill(step.request);
+        const { status, ms, text, json } = await request(service, path, options);
+        rememberIds(json);
         const limit = step.full ? MAX_FULL_TEXT : MAX_TEXT;
         return { label: `${status} em ${ms} ms`, text: text.length > limit ? `${text.slice(0, limit)}… (${text.length} caracteres)` : text };
       }

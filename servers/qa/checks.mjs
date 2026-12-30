@@ -1,29 +1,11 @@
 // As verificações prontas, iguais em todo PR. Mostra o relatório em Markdown e sai com erro se algo falhar.
 // Só usa o que os serviços mostram para fora: comandos, rotas e log.
 import assert from "node:assert/strict";
-import { command, emptyDatabase, FORBIDDEN, HAS_PAIRING, logs, openPairing, pair, request, start, stop, stopAll, sync } from "./stack.mjs";
-
-const ALL = "/v1/transactions?from=2000-01-01&to=2099-12-31";
-const month = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()).slice(0, 7);
-const responses = [];
-
-async function call(...args) {
-  const response = await request(...args);
-  responses.push(response.text);
-  return response;
-}
-async function ok(...args) {
-  const response = await call(...args);
-  assert.equal(response.status, 200, `${args[1]} respondeu ${response.status}`);
-  return response.json;
-}
-/** Tudo o que a API guarda, menos o horário da leitura, que muda a cada vez. */
-async function stored() {
-  const { banks } = await ok("api", "/v1/banks");
-  const { transactions } = await ok("api", ALL);
-  return { banks: banks.map(({ syncedAt, ...bank }) => bank), transactions };
-}
-const byId = (items) => items.map(({ id }) => id).sort();
+import { ALL, byId, call, month, ok, responses, stored } from "./calls.mjs";
+import { choiceChecks } from "./choice-checks.mjs";
+import {
+  command, emptyDatabase, FORBIDDEN, HAS_CHOICES, HAS_PAIRING, logs, openPairing, pair, start, stop, stopAll, sync,
+} from "./stack.mjs";
 
 /** Só para o BFF que pareia. Saem da condição quando ele estiver na `develop` e na `master`. */
 const pairingChecks = {
@@ -171,6 +153,7 @@ const checks = {
     const ofMonth = transactions.filter(({ day }) => day.startsWith(month));
     assert.deepEqual(byId(statement.days.flatMap((day) => day.transactions)), byId(ofMonth));
   },
+  ...(HAS_CHOICES ? choiceChecks : {}),
   "Entrada inválida é erro de quem chamou, e nunca do servidor": async () => {
     const wrong = [
       ["api", "/v1/transactions"], ["api", "/v1/transactions?from=2026-02-31&to=2026-03-01"],
@@ -202,6 +185,15 @@ const checks = {
   },
 };
 
+/** Uma verificação que parou no meio deixa sujeira, e as próximas falhariam sem ter defeito. */
+async function startOver() {
+  await stopAll();
+  await emptyDatabase();
+  await start("api");
+  await start("bff");
+  await sync();
+}
+
 const rows = [];
 const failures = [];
 try {
@@ -218,6 +210,8 @@ try {
     rows.push(`| ${name} | ${error ? "❌" : "✅"} | ${((performance.now() - started) / 1000).toFixed(1).replace(".", ",")} s |`);
     // Sem os serviços de pé, todo o resto falharia pelo mesmo motivo.
     if (error && rows.length === 1) break;
+    // Se nem isso funcionar, as próximas falham e aparecem no relatório, que não pode se perder.
+    if (error && name in choiceChecks) await startOver().catch(() => {});
   }
 } finally {
   await stopAll();

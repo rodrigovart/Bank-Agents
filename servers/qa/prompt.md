@@ -10,7 +10,7 @@ Os dois serviços e o banco de dados rodam de verdade, em uma máquina sem inter
 
 - `.qa/pr.json`: título e descrição do PR.
 - `.qa/diff.patch`: o que mudou.
-- `report/report.md`: resultado das verificações prontas, que acabaram de rodar. O código delas está em `.agents/servers/qa/checks.mjs`.
+- `report/report.md`: resultado das verificações prontas, que acabaram de rodar. O código delas está em `.agents/servers/qa/checks.mjs` e `.agents/servers/qa/choice-checks.mjs`.
 - `.guide/AGENTS.md`: as regras do projeto.
 - O código do PR está nesta pasta. O outro serviço, na versão da `develop`, está em `.partner/`.
 
@@ -42,6 +42,7 @@ Os dois serviços e o banco de dados rodam de verdade, em uma máquina sem inter
 - Antes do primeiro passo já rodou uma sincronização `normal`. Com `"empty": true` ao lado de `steps`, o banco de dados começa vazio.
 - `auth`: `valid` (padrão), `none`, `wrong` ou `other`, que é a chave do outro serviço.
 - `{ "pair": true }`: gera um código de pareamento no BFF, como `npm run pair`. Nos passos seguintes, `{{code}}` vira esse código, como em `"body": { "code": "{{code}}", "name": "QA" }` para `POST /v1/devices` com `"auth": "none"`. As outras chamadas já usam um aparelho pareado. Se o BFF ainda não tem pareamento, o passo é recusado.
+- `{{id:Nome}}`: vira o `id` do primeiro item com essa descrição ou esse nome em uma resposta anterior. Serve no caminho e no corpo. Peça antes uma tela que o mostre, como `/v1/home` para as contas e `/v1/statement?month=AAAA-MM` para os lançamentos. Depois, use `/v1/transactions/{{id:Farmácia}}`. Quem cria algo escolhe o próprio `id`, um UUID.
 - `times`: repete o passo ao mesmo tempo, até 50 vezes. Serve para corrida e toque duplo.
 - `"full": true` no passo mostra a resposta inteira, e não só o começo.
 - `sync` lê a Pluggy falsa em um destes cenários, e só o banco A muda: `normal`, `bank_down` (fora do ar), `needs_reconnection` (autorização vencida), `reconnected` (todos os identificadores novos), `empty` (listas vazias), `missing_transaction` (um lançamento sumiu), `new_transaction` (um lançamento a mais), `malformed` (campo faltando) e `wrong_key` (chave recusada).

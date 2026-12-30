@@ -31,6 +31,7 @@ with:
 
 - **Sem dado real:** a Pluggy é falsa, e o banco de dados nasce e morre na execução. O código do PR roda em um contêiner sem internet e sem segredos.
 - `qa/checks.mjs`: as verificações prontas, iguais em todo PR. Rota ou regra nova que não pode quebrar ganha uma aqui.
+- `qa/choice-checks.mjs`: as de categorias, contas fixas, lançamento à mão e busca. Só rodam quando os dois servidores já têm essas rotas.
 - `qa/fake-pluggy.mjs` e `qa/scenarios.mjs`: os dados e os problemas que a Pluggy falsa imita.
 - `qa/explore.mjs`: executa os passos que o agente escreve. São dados, e não código.
 - `qa/prompt.md`: as instruções do agente.

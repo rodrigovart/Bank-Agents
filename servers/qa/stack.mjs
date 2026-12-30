@@ -27,6 +27,9 @@ const services = {
 };
 /** O BFF antigo entra com uma chave fixa. O novo pareia, e guarda os aparelhos em um banco só dele. */
 export const HAS_PAIRING = existsSync(`${process.env.BFF_DIR}/src/commands/pair.ts`);
+/** As rotas de categorias, contas fixas e lançamentos à mão. Os dois precisam ter: o outro pode estar em outra versão. */
+export const HAS_CHOICES =
+  existsSync(`${process.env.API_DIR}/src/routes/recurring-bills.ts`) && existsSync(`${process.env.BFF_DIR}/src/routes/changes.ts`);
 const databases = [process.env.DATABASE_URL ?? ""];
 if (HAS_PAIRING) {
   const url = new URL(databases[0]);
