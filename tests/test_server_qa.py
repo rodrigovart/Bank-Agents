@@ -115,6 +115,19 @@ class ExploreTests(unittest.TestCase):
             env={**os.environ, "DATABASE_URL": "postgresql://localhost/bank_api", "API_DIR": "/x"})
         self.assertIn("precisa se chamar bank_qa", done.stderr)
 
+    def test_the_agent_can_name_what_it_cannot_know_in_advance(self):
+        script = f"""
+            import {{ fill, rememberCode, rememberIds }} from {json.dumps((QA / "placeholders.mjs").as_uri())};
+            rememberCode("AB$&");
+            rememberIds({{ days: [{{ transactions: [{{ id: "1", description: "Farmácia" }}, {{ id: "2", description: "Farmácia" }}] }}],
+              source: {{ id: null, name: "Dinheiro" }} }});
+            console.log(JSON.stringify(fill({{ path: "/v1/{{{{id:Farmácia}}}}/x", body: {{ code: "{{{{code}}}}", list: ["{{{{id:Farmácia}}}}", 1, null] }} }})));
+            try {{ fill("{{{{id:Dinheiro}}}}"); }} catch (error) {{ console.log(error.message); }}"""
+        done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+        filled, missing = done.stdout.splitlines()
+        self.assertEqual(json.loads(filled), {"path": "/v1/1/x", "body": {"code": "AB$&", "list": ["1", 1, None]}})
+        self.assertIn("Dinheiro", missing)
+
     def test_the_number_of_runs_has_a_limit(self):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, ".qa").mkdir()

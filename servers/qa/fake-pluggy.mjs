@@ -44,7 +44,7 @@ const banks = {
       // 0h30 em UTC ainda é a véspera em Brasília: este cai no mês passado.
       transaction("a5", "a-conta", { amount: 77, description: "Fim do mês passado", date: at(FIRST, "00:30:00") }),
       transaction("a6", "a-conta", { amount: 500, description: "Boleto 0231" }),
-      transaction("a7", "a-card", { amount: 100.01, description: "Loja parcelada", creditCardMetadata: { installmentNumber: 1, totalInstallments: 2, billId: "a-fatura" } }),
+      transaction("a7", "a-card", { amount: 100.01, description: "Loja parcelada", creditCardMetadata: { installmentNumber: 1, totalInstallments: 2, billId: renamed("a-fatura") } }),
       transaction("a8", "a-card", { amount: 100.01, description: "Loja parcelada", date: at(nextMonth), status: "PENDING", creditCardMetadata: { installmentNumber: 2, totalInstallments: 2 } }),
       transaction("a9", "a-card", { amount: 50, description: "Loja no exterior", currencyCode: "USD", amountInAccountCurrency: 250.25 }),
     ],
